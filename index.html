@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Smart Bin • Dark Dashboard</title>
+
+  <!-- MQTT -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <style>
+    :root{
+      --bg: #0b1220;
+      --panel: #111a2b;
+      --panel-2: #0f172a;
+      --ink-1: #e5e7eb;
+      --ink-2: #9aa4b2;
+      --primary: #3b82f6;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --border: #1f2a44;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html,body{ height: 100%; }
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 800px at 15% -10%, #15213a 0%, var(--bg) 40%),
+                  radial-gradient(900px 600px at 100% 0%, #111d36 0%, transparent 60%),
+                  var(--bg);
+      color: var(--ink-1);
+    }
+    header{
+      display:flex; align-items:center; justify-content:space-between;
+      gap: 16px; padding: 20px 28px; border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0));
+      position: sticky; top:0; z-index:5; backdrop-filter: blur(6px);
+    }
+    .brand{ display:flex; gap:12px; align-items:center; }
+    .logo{
+      width:38px; height:38px; border-radius:10px; display:grid; place-items:center;
+      background: linear-gradient(135deg, #1c2a47, #0f1a33); border:1px solid var(--border);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), var(--shadow);
+    }
+    .logo svg{ width:22px; height:22px; fill: var(--primary); }
+    .title{ font-weight:700; letter-spacing:.3px; }
+
+    .wrap{ max-width: 1200px; margin: 28px auto; padding: 0 24px 40px; }
+    .grid{ display:grid; grid-template-columns: repeat(12, 1fr); gap: 20px; }
+
+    .card{
+      background: linear-gradient(180deg, var(--panel), var(--panel-2));
+      border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow); overflow:hidden; position:relative;
+    }
+    .card .hd{
+      padding:16px 18px; font-size:14px; color: var(--ink-2); letter-spacing:.2px;
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      border-bottom: 1px solid rgba(255,255,255,.04);
+    }
+    .card .bd{ padding: 20px; }
+
+    /* KPI number */
+    .kpi{ display:flex; align-items: flex-end; gap:16px; }
+    .kpi .num{ font-size:44px; font-weight:800; letter-spacing: .5px; }
+    .kpi .unit{ color: var(--ink-2); margin-bottom:8px; }
+    .trend{ font-size:12px; color: var(--ink-2); margin-top:10px; }
+
+    /* Trashcan level widget */
+    .can-wrap{
+      display:flex;
+      align-items:stretch;
+      gap:28px;
+      justify-content:space-between;
+    }
+    .trash-svg{ width:150px; height:170px; flex-shrink:0; }
+    .legend{ color: var(--ink-2); font-size:13px; margin-top:4px; }
+
+    .level-block{
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+      gap:6px;
+    }
+    .level-badges{ display:flex; gap:8px; flex-wrap:wrap; }
+    .badge{
+      font-size:12px; padding:6px 10px;
+      border:1px solid var(--border); color:var(--ink-2);
+      border-radius:999px; background:#0b1426;
+    }
+    .badge.active{
+      color:#fff;
+      border-color: transparent;
+      background: linear-gradient(135deg, #1c2a47, #1a2a4a);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+    }
+
+    /* CAN counter area */
+    .can-counter{
+      min-width:230px;
+      padding-left:26px;
+      margin-left:auto;
+      border-left:1px solid rgba(148,163,184,.30);
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+      gap:10px;
+    }
+    .can-counter-label{
+      font-size:13px;
+      color:var(--ink-2);
+    }
+    .can-counter-main{
+      display:flex;
+      align-items:baseline;
+      gap:8px;
+    }
+    .can-counter-num{
+      font-size:40px;
+      font-weight:800;
+    }
+    .can-counter-unit{
+      font-size:13px;
+      color:var(--ink-2);
+    }
+    .can-counter-bar{
+      width:70px;
+      height:3px;
+      border-radius:999px;
+      background:#ffffff;
+      opacity:.9;
+      margin-top:4px;
+    }
+
+    /* Status lights */
+    .lights{ display:grid; grid-template-columns: repeat(3,1fr); gap:16px; }
+    .light-card{
+      padding:16px; border-radius:12px; background:#0c1527;
+      border:1px solid var(--border); display:flex; align-items:center; gap:14px;
+    }
+    .bulb{
+      width:18px; height:18px; border-radius:50%;
+      background:#101a30; border:1px solid #1e2a45;
+      box-shadow: inset 0 0 10px rgba(0,0,0,.6);
+    }
+    .bulb.on.red{
+      background: radial-gradient(circle at 35% 35%, #ff7a7a, #ef4444 60%, #7a1212 100%);
+      box-shadow: 0 0 14px #ef4444aa, inset 0 0 12px #8b1d1d;
+    }
+    .bulb.on.green{
+      background: radial-gradient(circle at 35% 35%, #86f6ad, #22c55e 60%, #0b4a25 100%);
+      box-shadow: 0 0 14px #22c55eaa, inset 0 0 12px #0e6a34;
+    }
+    .bulb.on.yellow{
+      background: radial-gradient(circle at 35% 35%, #ffe07a, #f59e0b 60%, #6a4a0e 100%);
+      box-shadow: 0 0 14px #f59e0baa, inset 0 0 12px #6a4a0e;
+    }
+    .light-title{ font-weight:700; }
+    .light-desc{ color: var(--ink-2); font-size:12px; }
+
+    /* Controls */
+    .controls{ display:flex; flex-wrap:wrap; gap:12px; }
+    .control{ display:flex; flex-direction:column; gap:8px; }
+    select, button, input[type="number"]{
+      background:#0d1730; color:#fff; border:1px solid var(--border);
+      border-radius:10px; padding:10px 12px; outline:none; font: inherit; min-width: 140px;
+    }
+    button.primary{ background: linear-gradient(135deg, #1c2a47, #1a2a4a); border-color: transparent; cursor:pointer; }
+    button.primary:hover{ filter: brightness(1.08); }
+
+    /* Layout spans */
+    .span-4{ grid-column: span 4; }
+    .span-8{ grid-column: span 8; }
+    .span-12{ grid-column: span 12; }
+
+    @media (max-width: 960px){
+      .span-8, .span-6, .span-5, .span-4 { grid-column: span 12; }
+      .trash-svg{ width:130px; height:150px; }
+      .can-wrap{ flex-direction:column; }
+      .can-counter{
+        border-left:none;
+        border-top:1px solid rgba(148,163,184,.30);
+        margin-left:0;
+        padding-left:0;
+        padding-top:18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3l2.2 4.5 5 .7-3.6 3.5.9 5L12 15l-4.5 1.7.9-5L4.8 8.2l5-.7L12 3z"/></svg>
+      </div>
+      <div>
+        <div class="title">Smart Bin Dashboard</div>
+        <div style="font-size:12px;color:var(--ink-2)">Dark theme • live from MQTT</div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="control">
+        <label>ระยะจากเซนเซอร์ (bin/level)</label>
+        <div style="font-size:18px;"><span id="distHeader">–</span> cm</div>
+      </div>
+      <div class="control">
+        <label>สถานะการเชื่อมต่อ MQTT</label>
+        <div id="mqttStatus" style="font-size:13px;color:var(--ink-2)">Connecting…</div>
+      </div>
+    </div>
+  </header>
+    
+
+  <main class="wrap">
+    <section class="grid">
+      <!-- ระยะจาก HC-SR04 -->
+      <div class="card span-4">
+        <div class="hd">ระยะจาก HC-SR04</div>
+        <div class="bd">
+          <div class="kpi">
+            <div class="num" id="kpiCount">–</div>
+            <div class="unit">cm</div>
+          </div>
+          <div class="trend" id="trendNote">Last updated: <span id="ts"></span></div>
+        </div>
+      </div>
+
+      <!-- Bin fill + CAN counter -->
+      <div class="card span-8">
+        <div class="hd">Bin fill (Full / Half / Empty) — จาก bin/led</div>
+        <div class="bd">
+          <div class="can-wrap">
+            <svg class="trash-svg" viewBox="0 0 160 180" aria-labelledby="trashTitle" role="img">
+              <title id="trashTitle">Trash bin level diagram</title>
+              <defs>
+                <clipPath id="can-clip">
+                  <path d="M30 40 h100 l-10 115 a12 12 0 0 1 -12 11 H52 a12 12 0 0 1 -12 -11 L30 40 Z"/>
+                </clipPath>
+                <linearGradient id="waste" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#55d3ff"/>
+                  <stop offset="100%" stop-color="#3b82f6"/>
+                </linearGradient>
+              </defs>
+              <rect x="20" y="30" width="120" height="10" rx="4" fill="#1c2a47" stroke="#243355"/>
+              <rect x="65" y="18" width="30" height="10" rx="5" fill="#1c2a47" stroke="#243355"/>
+              <g clip-path="url(#can-clip)">
+                <rect id="fillRect" x="30" y="130" width="100" height="120" fill="url(#waste)"/>
+                <g id="bubbles" opacity=".9">
+                  <circle cx="55" cy="120" r="6" fill="#8ed8ff"/>
+                  <circle cx="95" cy="115" r="4" fill="#9fe3ff"/>
+                  <circle cx="120" cy="125" r="5" fill="#7fd0ff"/>
+                </g>
+              </g>
+              <path d="M30 40 h100 l-10 115 a12 12 0 0 1 -12 11 H52 a12 12 0 0 1 -12 -11 L30 40 Z" fill="none" stroke="#2a3a60" stroke-width="2"/>
+            </svg>
+
+            <div class="level-block">
+              <div style="font-size:28px; font-weight:800; letter-spacing:.4px; margin-bottom:4px">
+                <span id="levelText">–</span>
+              </div>
+              <div class="level-badges">
+                <span class="badge" id="b-empty">Empty</span>
+                <span class="badge" id="b-medium">Half</span>
+                <span class="badge" id="b-full">Full</span>
+              </div>
+              <div class="legend" style="margin-top:10px">กำหนดจากคำสั่งไฟ: 0=Green, 1=Yellow, 2=Red</div>
+            </div>
+
+            <div class="can-counter">
+              <div class="can-counter-label">จำนวนกระป๋องสะสม</div>
+              <div class="can-counter-main">
+                <span class="can-counter-num" id="canCount">0</span>
+                <span class="can-counter-unit">cans</span>
+              </div>
+              <div class="can-counter-bar"></div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- สถานะไฟ -->
+      <div class="card span-12">
+        <div class="hd">Status lights (cmd จาก bin/led)</div>
+        <div class="bd">
+          <div class="lights">
+            <div class="light-card">
+              <div class="bulb" id="lamp-green" aria-hidden="true"></div>
+              <div>
+                <div class="light-title">Green • Empty</div>
+                <div class="light-desc">ระดับปลอดภัย ใช้งานได้</div>
+              </div>
+            </div>
+            <div class="light-card">
+              <div class="bulb" id="lamp-yellow" aria-hidden="true"></div>
+              <div>
+                <div class="light-title">Yellow • Half</div>
+                <div class="light-desc">ระดับกลาง เตรียมบริการเก็บขยะ</div>
+              </div>
+            </div>
+            <div class="light-card">
+              <div class="bulb" id="lamp-red" aria-hidden="true"></div>
+              <div>
+                <div class="light-title">Red • Full</div>
+                <div class="light-desc">Bin full — service required</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // ------------------ STATE / UI ------------------
+    const state = {
+      distance: null,
+      level: 'medium', // 'empty' | 'medium' | 'full'
+    };
+
+    const kpiCount   = document.getElementById('kpiCount');
+    const ts         = document.getElementById('ts');
+    const distHdr    = document.getElementById('distHeader');
+    const fillRect   = document.getElementById('fillRect');
+    const levelText  = document.getElementById('levelText');
+    const mqttStatus = document.getElementById('mqttStatus');
+    const canCount   = document.getElementById('canCount');
+
+    const badges = {
+      empty:  document.getElementById('b-empty'),
+      medium: document.getElementById('b-medium'),
+      full:   document.getElementById('b-full')
+    };
+
+    const lamps = {
+      red:    document.getElementById('lamp-red'),
+      green:  document.getElementById('lamp-green'),
+      yellow: document.getElementById('lamp-yellow')
+    };
+
+    function formatTime(d){
+      return d.toLocaleString('th-TH', { hour12:false });
+    }
+
+    function setBadges(active){
+      Object.entries(badges).forEach(([k, el]) => {
+        el.classList.toggle('active', k === active);
+      });
+    }
+
+    function setFillByLevel(level){
+      let y, h;
+      if(level === 'empty'){ y = 165; h = 5; }
+      else if(level === 'medium'){ y = 110; h = 60; }
+      else { y = 54; h = 116; }
+      fillRect.setAttribute('y', y);
+      fillRect.setAttribute('height', h);
+    }
+
+    function setLightsFromCmd(cmd){
+      const redOn    = (cmd === 2);
+      const yellowOn = (cmd === 1);
+      const greenOn  = (cmd === 0);
+
+      lamps.red.className    = 'bulb' + (redOn    ? ' on red'    : '');
+      lamps.yellow.className = 'bulb' + (yellowOn ? ' on yellow' : '');
+      lamps.green.className  = 'bulb' + (greenOn  ? ' on green'  : '');
+    }
+
+    function render(){
+      if (state.distance != null) {
+        const dStr = state.distance.toFixed(2);
+        kpiCount.textContent = dStr;
+        distHdr.textContent  = dStr;
+      } else {
+        kpiCount.textContent = '–';
+        distHdr.textContent  = '–';
+      }
+
+      ts.textContent = formatTime(new Date());
+
+      const label = state.level === 'empty' ? 'Empty' :
+                    state.level === 'medium' ? 'Half' : 'Full';
+      levelText.textContent = label;
+      setBadges(state.level);
+      setFillByLevel(state.level);
+    }
+
+    // ------------------ MQTT ------------------
+    const BROKER_URL  = 'wss://broker.hivemq.com:8884/mqtt';
+    const TOPIC_LEVEL = 'bin/level';
+    const TOPIC_LED   = 'bin/led';
+    const TOPIC_CAN   = 'bin/can';
+
+    const clientId = 'smart-bin-web-' + Math.random().toString(16).substr(2, 8);
+    const client = mqtt.connect(BROKER_URL, {
+      clientId,
+      keepalive: 60,
+      clean: true
+    });
+
+    client.on('connect', () => {
+      mqttStatus.textContent = 'Connected as ' + clientId;
+      mqttStatus.style.color = '#22c55e';
+      client.subscribe([TOPIC_LEVEL, TOPIC_LED, TOPIC_CAN], err => {
+        if (err) {
+          mqttStatus.textContent = 'Subscribe error: ' + err.message;
+          mqttStatus.style.color = '#f97316';
+        }
+      });
+    });
+
+    client.on('reconnect', () => {
+      mqttStatus.textContent = 'Reconnecting…';
+      mqttStatus.style.color = '#facc15';
+    });
+
+    client.on('error', err => {
+      mqttStatus.textContent = 'Error: ' + err.message;
+      mqttStatus.style.color = '#f97316';
+    });
+
+    client.on('message', (topic, payload) => {
+      const msg = payload.toString();
+
+      if (topic === TOPIC_LEVEL) {
+        const d = Number(msg);
+        if (!isNaN(d)) {
+          state.distance = d;
+          render();
+        }
+      }
+
+      if (topic === TOPIC_LED) {
+        const cmd = Number(msg);
+        if (cmd === 0) state.level = 'empty';
+        else if (cmd === 1) state.level = 'medium';
+        else if (cmd === 2) state.level = 'full';
+        setLightsFromCmd(cmd);
+        render();
+      }
+
+      if (topic === TOPIC_CAN) {
+        canCount.textContent = msg;
+      }
+    });
+
+    render(); // initial
+  </script>
+</body>
+</html>
